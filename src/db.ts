@@ -150,6 +150,38 @@ export interface Review extends Base {
   history: { at: number; step: number; /** 0..1, or missing when just ticked off. */ score?: number }[]
 }
 
+/** A flashcard, scheduled with SM-2 (see `lib/flashcards.ts`). Pictures are kept in `blobs`. */
+export interface Card extends Base {
+  subjectId: string
+  subcategoryIds: string[]
+  front: string
+  frontImage?: string
+  back: string
+  backImage?: string
+  /** SM-2 E-Factor: 2.5 for a new card, never below 1.3. */
+  ef: number
+  /** Successful repetitions in a row (n). 0 = new, or restarted after "Again". */
+  reps: number
+  /** Last inter-repetition interval, in days. */
+  interval: number
+  /** Local midnight of the day it's next due (0 = new, due straight away). */
+  due: number
+  /** When it was last reviewed (counted), if ever. */
+  lastReviewed?: number
+}
+
+/** One counted flashcard review (the first answer of the day for a card). */
+export interface CardReview extends Base {
+  cardId: string
+  subjectId: string
+  subcategoryIds: string[]
+  grade: 'easy' | 'ok' | 'hard' | 'again'
+  /** Marks out of 1: Easy 1, OK ½, Hard 0, Again 0. */
+  marks: number
+  seconds: number
+  at: number
+}
+
 export interface StoredBlob {
   id: string
   blob: Blob
@@ -169,6 +201,8 @@ export const db = new Dexie('question-bank') as Dexie & {
   settings: EntityTable<SettingsRow, 'id'>
   events: EntityTable<CalEvent, 'id'>
   reviews: EntityTable<Review, 'id'>
+  cards: EntityTable<Card, 'id'>
+  cardReviews: EntityTable<CardReview, 'id'>
 }
 
 db.version(1).stores({
@@ -197,7 +231,7 @@ db.version(2)
   })
 
 // v3: track which records still need uploading.
-export const SYNCED_TABLES = ['subjects', 'subcategories', 'questions', 'attempts', 'settings', 'events', 'reviews'] as const
+export const SYNCED_TABLES = ['subjects', 'subcategories', 'questions', 'attempts', 'settings', 'events', 'reviews', 'cards', 'cardReviews'] as const
 export type SyncedTable = (typeof SYNCED_TABLES)[number]
 
 db.version(3)
@@ -216,6 +250,12 @@ db.version(3)
 db.version(4).stores({
   events: 'id, start, updatedAt, _dirty, gDirty',
   reviews: 'id, subjectId, subcategoryId, due, updatedAt, _dirty',
+})
+
+// v5: Flashcards (SM-2) and their reviews.
+db.version(5).stores({
+  cards: 'id, subjectId, due, updatedAt, _dirty',
+  cardReviews: 'id, cardId, subjectId, at, updatedAt, _dirty',
 })
 
 /** Transactions marked like this are applying data from the cloud, so their writes aren't re-uploaded. */

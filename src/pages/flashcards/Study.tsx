@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GRADES, answerCard, intervalText, schedule, type Card, type Grade } from '../../lib/flashcards'
-import { FlashImage } from './FlashImage'
+import { StoredImage } from '../../components/StoredImage'
 
 /**
  * One study session (SM-2). Each card's first answer counts (schedule + marks). Hard and Again cards
@@ -66,14 +66,14 @@ export function Study({ cards, title, onDone }: { cards: Card[]; title: string; 
       <div className="card flash-face">
         <span className="flash-label">Question</span>
         {card.front && <p className="flash-text">{card.front}</p>}
-        {card.frontImage && <FlashImage id={card.frontImage} alt="Question picture" />}
+        {card.frontImage && <StoredImage id={card.frontImage} className="flash-img" alt="Question picture" />}
       </div>
       {revealed ? (
         <>
           <div className="card flash-face answer">
             <span className="flash-label">Answer</span>
             {card.back && <p className="flash-text">{card.back}</p>}
-            {card.backImage && <FlashImage id={card.backImage} alt="Answer picture" />}
+            {card.backImage && <StoredImage id={card.backImage} className="flash-img" alt="Answer picture" />}
           </div>
           <div className="flash-grades">
             {GRADES.map((g, i) => (

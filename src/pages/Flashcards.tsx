@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db, live } from '../db'
 import { dayLabel, relativeDay, today } from '../lib/dates'
-import { fdb, deleteCard, isCardDue, type Card } from '../lib/flashcards'
+import { deleteCard, isCardDue, liveCards, type Card } from '../lib/flashcards'
 import { byName } from '../lib/format'
 import { bySpecOrder } from '../lib/specPresets'
 import { CardEditor } from './flashcards/CardEditor'
@@ -21,7 +21,7 @@ export function Flashcards() {
   const data = useLiveQuery(async () => ({
     subjects: live(await db.subjects.toArray()).sort(byName),
     subcats: live(await db.subcategories.toArray()).sort(bySpecOrder),
-    cards: await fdb.cards.toArray(),
+    cards: await liveCards(),
   }), [])
   if (!data) return null
   const { subjects, subcats, cards } = data
@@ -126,7 +126,6 @@ export function Flashcards() {
           <p>Flashcards use the SuperMemo SM-2 method. After seeing the answer, pick <strong>Easy</strong> (1 mark), <strong>OK</strong> (½ mark), <strong>Hard</strong> or <strong>Again</strong> (0 marks). Keys 1–4 work too.</p>
           <p>A card comes back after 1 day, then 6 days, then each gap is the last one × the card's ease (starts at 2.5, rounded up). Easy raises the ease a little, OK keeps it, Hard and Again lower it (never below 1.3). Again starts the gaps over from 1 day.</p>
           <p>Hard and Again cards come back at the end of the session until you get them OK or Easy. Only your first answer counts for the schedule, marks, the brain and your streak.</p>
-          <p>On this test site, flashcards are saved on this device only.</p>
         </div>
       </details>
 

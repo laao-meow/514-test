@@ -1,68 +1,14 @@
 /**
- * Flashcards, scheduled with SuperMemo's SM-2 algorithm.
- *
- * TEST COPY: cards live in their own IndexedDB database ('514-flashcards'), separate from the app's
- * 'question-bank' database (shared with the real site), so the real site's data is never touched.
- * They stay on this device (no sync yet).
+ * Flashcards, scheduled with SuperMemo's SM-2 algorithm. Cards and reviews live in the synced `cards` /
+ * `cardReviews` tables; pictures in `blobs` (uploaded like question images).
  */
-import Dexie, { type EntityTable } from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { uid } from '../db'
+import { db, live, stamp, uid, type Card, type CardReview } from '../db'
 import { addDays, startOfDay } from './dates'
 import type { CountedAttempt } from './stats'
 
-export interface Card {
-  id: string
-  subjectId: string
-  subcategoryIds: string[]
-  front: string
-  frontImage?: string
-  back: string
-  backImage?: string
-  /** SM-2 E-Factor: 2.5 for a new card, never below 1.3. */
-  ef: number
-  /** Successful repetitions in a row (n). 0 = new, or restarted after "Again". */
-  reps: number
-  /** Last inter-repetition interval, in days. */
-  interval: number
-  /** Local midnight of the day it's next due (0 = new, due straight away). */
-  due: number
-  /** When it was last reviewed (counted), if ever. */
-  lastReviewed?: number
-  createdAt: number
-  updatedAt: number
-}
-
-export type Grade = 'easy' | 'ok' | 'hard' | 'again'
-
-/** One counted review (the first answer of the day for a card). */
-export interface CardReview {
-  id: string
-  cardId: string
-  subjectId: string
-  subcategoryIds: string[]
-  grade: Grade
-  /** Marks out of 1: Easy 1, OK ½, Hard 0, Again 0. */
-  marks: number
-  seconds: number
-  at: number
-}
-
-export interface CardImage {
-  id: string
-  blob: Blob
-}
-
-export const fdb = new Dexie('514-flashcards') as Dexie & {
-  cards: EntityTable<Card, 'id'>
-  reviews: EntityTable<CardReview, 'id'>
-  images: EntityTable<CardImage, 'id'>
-}
-fdb.version(1).stores({
-  cards: 'id, subjectId, due',
-  reviews: 'id, cardId, subjectId, at',
-  images: 'id',
-})
+export type { Card, CardReview }
+export type Grade = CardReview['grade']
 
 /** In button order: keys 1–4. */
 export const GRADES: { id: Grade; label: string; q: number; marks: number }[] = [
@@ -103,23 +49,32 @@ export function intervalText(days: number) {
   return `${(days / 365).toFixed(1)} yr`
 }
 
+export const liveCards = async () => live(await db.cards.toArray())
+export const liveCardReviews = async () => live(await db.cardReviews.toArray())
+
+/** A new card, due straight away. */
+export const newCard = (data: Pick<Card, 'subjectId' | 'subcategoryIds' | 'front' | 'frontImage' | 'back' | 'backImage'>) =>
+  db.cards.add(stamp({ ...data, ef: START_EF, reps: 0, interval: 0, due: 0 }))
+
 /** Saves the first answer of the day for a card: new schedule + a counted review. */
 export async function answerCard(card: Card, grade: Grade, seconds: number) {
   const now = Date.now()
   const g = gradeInfo(grade)
   const next = schedule(card, g.q, now)
-  await fdb.transaction('rw', fdb.cards, fdb.reviews, async () => {
-    await fdb.cards.update(card.id, { ...next, lastReviewed: now, updatedAt: now })
-    await fdb.reviews.add({
-      id: uid(), cardId: card.id, subjectId: card.subjectId, subcategoryIds: card.subcategoryIds,
+  await db.transaction('rw', db.cards, db.cardReviews, async () => {
+    await db.cards.update(card.id, { ...next, lastReviewed: now, updatedAt: now })
+    await db.cardReviews.add({
+      id: uid(), createdAt: now, updatedAt: now,
+      cardId: card.id, subjectId: card.subjectId, subcategoryIds: card.subcategoryIds,
       grade, marks: g.marks, seconds: Math.round(seconds), at: now,
     })
   })
 }
 
-/** Shrinks a picture (longest side 1600 px) before keeping it. */
+/** Shrinks a picture (longest side 1600 px) and keeps it in `blobs`. */
 export async function saveImage(file: Blob) {
   let blob = file
+  let size: { width: number; height: number } | undefined
   try {
     const bmp = await createImageBitmap(file)
     const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
@@ -127,23 +82,22 @@ export async function saveImage(file: Blob) {
     canvas.width = Math.round(bmp.width * scale)
     canvas.height = Math.round(bmp.height * scale)
     canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+    size = { width: canvas.width, height: canvas.height }
     const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/webp', 0.88))
     if (out && (out.size < file.size || file.type !== 'image/webp')) blob = out
   } catch {
     // Not decodable here: keep the original file.
   }
   const id = uid()
-  await fdb.images.add({ id, blob })
+  await db.blobs.add({ id, blob, ...size })
   return id
 }
 
-export async function deleteCard(card: Card) {
-  await fdb.transaction('rw', fdb.cards, fdb.images, async () => {
-    await fdb.cards.delete(card.id)
-    const imgs = [card.frontImage, card.backImage].filter((x): x is string => !!x)
-    if (imgs.length) await fdb.images.bulkDelete(imgs)
-  })
-}
+/** Deletes a picture that was never saved on a card (so it was never uploaded either). */
+export const dropUnsavedImage = (id: string) => db.blobs.delete(id)
+
+/** Deleted on every device (its past reviews stay in Stats). */
+export const deleteCard = (card: Card) => db.cards.update(card.id, { deleted: 1, updatedAt: Date.now() })
 
 /** Flashcard reviews shaped like attempts (each card out of 1 mark), for the brain and the streak. */
 export function reviewsAsAttempts(reviews: CardReview[]): CountedAttempt[] {
@@ -157,5 +111,5 @@ export function reviewsAsAttempts(reviews: CardReview[]): CountedAttempt[] {
 let lastFlash: CountedAttempt[] | undefined
 /** Every flashcard review as an attempt (kept between visits so pages show straight away). */
 export function useFlashAttempts() {
-  return useLiveQuery(async () => (lastFlash = reviewsAsAttempts(await fdb.reviews.toArray())), [], lastFlash)
+  return useLiveQuery(async () => (lastFlash = reviewsAsAttempts(await liveCardReviews())), [], lastFlash)
 }

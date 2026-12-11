@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db, live } from '../../db'
 import { addDays, today } from '../../lib/dates'
-import { GRADES, fdb, type CardReview, type Grade } from '../../lib/flashcards'
+import { GRADES, liveCards, type CardReview, type Grade } from '../../lib/flashcards'
 import { byName, formatDuration, percent } from '../../lib/format'
 import { bySpecOrder } from '../../lib/specPresets'
 import { periodStart, type Period } from '../../lib/stats'
@@ -21,8 +21,8 @@ const marks = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 export function FlashStats({ period }: { period: Period }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const data = useLiveQuery(async () => ({
-    reviews: await fdb.reviews.where('at').aboveOrEqual(periodStart(period)).toArray(),
-    cards: await fdb.cards.toArray(),
+    reviews: live(await db.cardReviews.where('at').aboveOrEqual(periodStart(period)).toArray()),
+    cards: await liveCards(),
     subjects: live(await db.subjects.toArray()).sort(byName),
     subcats: live(await db.subcategories.toArray()).sort(bySpecOrder),
   }), [period])

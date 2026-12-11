@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { MultiCategoryPicker } from '../../components/MultiCategoryPicker'
-import { uid } from '../../db'
-import { START_EF, fdb, saveImage, type Card } from '../../lib/flashcards'
-import { FlashImage } from './FlashImage'
+import { StoredImage } from '../../components/StoredImage'
+import { db } from '../../db'
+import { dropUnsavedImage, newCard, saveImage, type Card } from '../../lib/flashcards'
 
 type Side = { text: string; image?: string }
 
@@ -28,16 +28,10 @@ export function CardEditor({ card, subjectId, subcategoryIds, onClose }: {
   const save = async (another: boolean) => {
     if (problem || busy) return
     setBusy(true)
-    const now = Date.now()
-    const data = { subjectId: subject, subcategoryIds: topics, front: front.text.trim(), frontImage: front.image, back: back.text.trim(), backImage: back.image, updatedAt: now }
-    if (card) {
-      // Pictures taken off the card are deleted.
-      const gone = [card.frontImage, card.backImage].filter((x) => x && x !== front.image && x !== back.image) as string[]
-      await fdb.cards.update(card.id, data)
-      if (gone.length) await fdb.images.bulkDelete(gone)
-    } else {
-      await fdb.cards.add({ id: uid(), ...data, ef: START_EF, reps: 0, interval: 0, due: 0, createdAt: now })
-    }
+    const fields = { subjectId: subject, subcategoryIds: topics, front: front.text.trim(), frontImage: front.image, back: back.text.trim(), backImage: back.image }
+    const data = { ...fields, updatedAt: Date.now() }
+    if (card) await db.cards.update(card.id, data)
+    else await newCard(fields)
     setBusy(false)
     if (another) {
       setFront({ text: '' })
@@ -50,7 +44,7 @@ export function CardEditor({ card, subjectId, subcategoryIds, onClose }: {
   const close = () => {
     const kept = new Set([card?.frontImage, card?.backImage])
     const orphans = [front.image, back.image].filter((x) => x && !kept.has(x)) as string[]
-    if (orphans.length) void fdb.images.bulkDelete(orphans)
+    orphans.forEach((id) => void dropUnsavedImage(id))
     onClose()
   }
 
@@ -80,10 +74,10 @@ function SideEditor({ label, side, onChange, original }: { label: string; side: 
     const old = side.image
     onChange({ ...side, image: await saveImage(file) })
     // A replaced picture that was never saved on the card can go straight away.
-    if (old && !original.includes(old)) void fdb.images.delete(old)
+    if (old && !original.includes(old)) void dropUnsavedImage(old)
   }
   const removeImage = () => {
-    if (side.image && !original.includes(side.image)) void fdb.images.delete(side.image)
+    if (side.image && !original.includes(side.image)) void dropUnsavedImage(side.image)
     onChange({ ...side, image: undefined })
   }
   return (
@@ -99,7 +93,7 @@ function SideEditor({ label, side, onChange, original }: { label: string; side: 
       </label>
       {side.image && (
         <div className="flash-img-wrap">
-          <FlashImage id={side.image} alt={`${label} picture`} />
+          <StoredImage id={side.image} className="flash-img" alt={`${label} picture`} />
           <button className="ghost small" onClick={removeImage}>Remove picture</button>
         </div>
       )}
