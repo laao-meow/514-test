@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { Brain } from '../components/Brain'
 import { db, getSettings, live } from '../db'
 import { useCountedAttempts } from '../lib/attempts'
-import { buildBrain } from '../lib/brain'
+import { buildBrain, readGrowthSettings } from '../lib/brain'
 import { go } from '../lib/router'
 import { formatDuration, percent } from '../lib/format'
 import { aggregate, dailyTotals, periodStart, streaks } from '../lib/stats'
@@ -30,7 +30,7 @@ export function Home() {
   }, [], lastBank)
 
   const brain = useMemo(
-    () => attempts && setup ? buildBrain(attempts, setup.subjects, setup.subcategories, setup.halfLifeDays) : undefined,
+    () => attempts && setup ? buildBrain(attempts, setup.subjects, setup.subcategories, setup.halfLifeDays, readGrowthSettings()) : undefined,
     [attempts, setup],
   )
   const streak = useMemo(() => attempts ? streaks(dailyTotals(attempts)) : undefined, [attempts])

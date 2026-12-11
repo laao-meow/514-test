@@ -545,3 +545,15 @@ h2.inline { display: inline; font-size: 1.1rem; }
 .brain-canvas.free { touch-action: none; cursor: grab; }
 .brain-canvas.free:active { cursor: grabbing; }
 .brain-tip { margin: 0; text-align: center; color: #9aa3c0; font-size: 0.8rem; }
+.brain-legend span.off { opacity: 0.35; }
+.show-subject { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.show-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.show-row label, .show-topics label { display: flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.show-row label input, .show-topics label input { width: auto; margin: 0; }
+.show-row i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.show-topics { display: grid; gap: 4px; padding: 6px 0 4px 28px; max-height: 260px; overflow: auto; }
+.growth-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.growth-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.growth-grid p { grid-column: 1 / -1; margin: 0; }
+.field-label { font-size: 0.85rem; font-weight: 600; margin-bottom: -6px; }
+.brain-card .modal { color: var(--text); }
