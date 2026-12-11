@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { growthOf, sheetLobe, shapePoint, stageOf, type BrainData, type Shape } from '../lib/brain'
+import { growthOf, sheetPatch, shapePoint, stageOf, type BrainData, type Shape } from '../lib/brain'
 import { plural } from '../lib/format'
 import { useMedia } from '../lib/attempts'
 
@@ -10,6 +10,10 @@ const CAMERA = 30
 const BASE_PITCH = 0.14
 const CELL_RGB = [150, 175, 230]
 const PI2 = Math.PI * 2
+/** Subjects named under the brain (the rest are counted). */
+const LEGEND_MAX = 10
+/** How bright the neurons glow overall (1 = full). */
+const BRIGHTNESS = 0.6
 
 /** Cells of the sheet: a jittered grid, denser at the head end (which becomes the brain). The same every time. */
 const CELLS = (() => {
@@ -25,7 +29,6 @@ const CELLS = (() => {
   }
   return cells
 })()
-const CELL_LOBES = CELLS.map((c) => sheetLobe(c.u, c.v))
 
 /** A soft round glow in a colour, drawn once and reused for every neuron of that colour. */
 const glows = new Map<string, HTMLCanvasElement>()
@@ -36,8 +39,11 @@ function glow(color: string) {
   sprite.width = sprite.height = 64
   const g = sprite.getContext('2d')!
   const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-  gradient.addColorStop(0, color)
-  gradient.addColorStop(0.35, color + '88')
+  // A white-hot core, the subject's colour around it, fading out: the whole neuron in one picture.
+  gradient.addColorStop(0, '#ffffffcc')
+  gradient.addColorStop(0.07, color)
+  gradient.addColorStop(0.2, color + 'cc')
+  gradient.addColorStop(0.4, color + '40')
   gradient.addColorStop(1, color + '00')
   g.fillStyle = gradient
   g.fillRect(0, 0, 64, 64)
@@ -71,13 +77,24 @@ export function Brain({ data }: { data: BrainData }) {
     return Number.isFinite(seen) && seen >= 0 ? Math.min(seen, data.marks) : 0
   })
   const stage = stageOf(data.marks)
-  const colors = useMemo(() => data.neurons.map((n) => hex6(n.color)), [data.neurons])
-  // Each lobe's cells take a faint tint of its subject's colour as the brain forms.
-  const lobeRgb = useMemo(() => {
-    const tints: (number[] | undefined)[] = []
-    for (const s of data.subjects) if (s.marks > 0 && !tints[s.lobe]) tints[s.lobe] = rgbOf(hex6(s.color))
-    return tints
-  }, [data.subjects])
+  // Colours are drawn in batches, one per colour, so each neuron and link knows its colour's number.
+  const palette = useMemo(() => {
+    const colors = [...new Set(data.neurons.map((n) => hex6(n.color)))]
+    return { colors, ofNeuron: data.neurons.map((n) => colors.indexOf(hex6(n.color))) }
+  }, [data.neurons])
+  // Each subject's patch of cells takes a faint tint of its colour as the brain forms (once practised).
+  const cellTints = useMemo(() => {
+    const tints = data.subjects.map((s) => (s.marks > 0 ? rgbOf(hex6(s.color)) : undefined))
+    const used = [...new Set(tints.filter((t) => !!t))]
+    return {
+      rgbs: used,
+      ofCell: CELLS.map((c) => {
+        const patch = sheetPatch(c.u, c.v, data.patches)
+        const tint = patch >= 0 ? tints[patch] : undefined
+        return tint ? used.indexOf(tint) : -1
+      }),
+    }
+  }, [data.subjects, data.patches])
 
   useEffect(() => {
     freeRef.current = free
@@ -99,11 +116,12 @@ export function Brain({ data }: { data: BrainData }) {
     let shapedFor = -1
     let cells: [number, number, number][] = []
     let nerves: [number, number, number][] = []
-    let shape: Shape = { fold: 0, brain: 0, lobeScale: data.lobeScale }
+    let shape: Shape = { fold: 0, brain: 0, patches: data.patches, vesicles: data.vesicles }
     let box = { lat: 0, y: 0, dor: 0, across: 1, tall: 1 }
+    const buckets: number[][] = []
 
     const reshape = (marks: number) => {
-      shape = { ...growthOf(marks), lobeScale: data.lobeScale }
+      shape = { ...growthOf(marks), patches: data.patches, vesicles: data.vesicles }
       cells = CELLS.map((c) => shapePoint(c.u, c.v, shape))
       nerves = data.neurons.map((n) => shapePoint(n.u, n.v, shape))
       const lo = [Infinity, Infinity, Infinity]
@@ -161,43 +179,54 @@ export function Brain({ data }: { data: BrainData }) {
 
       ctx.clearRect(0, 0, width, height)
 
-      // The cells, batched by colour and by 4 brightness levels (far → near) so drawing stays quick.
+      // The cells, batched by colour (plain or a subject's tint) and by 4 brightness levels, far to near.
       const cellSize = Math.max(0.9, scale * 0.055)
-      const batches = new Map<string, { rgb: number[]; level: number; points: { sx: number; sy: number; r: number }[] }>()
-      cells.forEach((pos, i) => {
-        const s = project(pos)
+      const groups = cellTints.rgbs.length + 1
+      for (const bucket of buckets) bucket.length = 0
+      while (buckets.length < groups * 4) buckets.push([])
+      for (let i = 0; i < cells.length; i++) {
+        const s = project(cells[i])
         const level = Math.min(3, Math.floor(shade(s.depth) * 4))
-        const lobe = CELL_LOBES[i]
-        const tint = lobe >= 0 ? lobeRgb[lobe] : undefined
-        const mix = tint ? 0.55 * turn : 0
-        const rgb = tint ? CELL_RGB.map((c, k) => Math.round(c + (tint[k] - c) * mix)) : CELL_RGB
-        const key = `${rgb.join(',')}|${level}`
-        let batch = batches.get(key)
-        if (!batch) batches.set(key, (batch = { rgb, level, points: [] }))
-        batch.points.push({ sx: s.sx, sy: s.sy, r: cellSize * s.p * (0.75 + 0.12 * level) })
-      })
-      for (const batch of [...batches.values()].sort((a, b) => a.level - b.level)) {
-        ctx.fillStyle = `rgba(${batch.rgb.join(',')}, ${0.1 + 0.13 * batch.level})`
-        ctx.beginPath()
-        for (const p of batch.points) {
-          ctx.moveTo(p.sx + p.r, p.sy)
-          ctx.arc(p.sx, p.sy, p.r, 0, PI2)
+        buckets[(cellTints.ofCell[i] + 1) * 4 + level].push(s.sx, s.sy, cellSize * s.p * (0.75 + 0.12 * level))
+      }
+      for (let level = 0; level < 4; level++) {
+        for (let g = 0; g < groups; g++) {
+          const list = buckets[g * 4 + level]
+          if (!list.length) continue
+          const tint = g ? cellTints.rgbs[g - 1] : CELL_RGB
+          const mix = g ? 0.55 * turn : 0
+          const rgb = CELL_RGB.map((c, k) => Math.round(c + (tint[k] - c) * mix))
+          ctx.fillStyle = `rgba(${rgb.join(',')}, ${0.1 + 0.13 * level})`
+          ctx.beginPath()
+          for (let k = 0; k < list.length; k += 3) {
+            ctx.moveTo(list[k] + list[k + 2], list[k + 1])
+            ctx.arc(list[k], list[k + 1], list[k + 2], 0, PI2)
+          }
+          ctx.fill()
         }
-        ctx.fill()
       }
 
-      // Neurons and the links between them.
+      // Links between neurons: batched by colour and 3 brightness levels.
       const points = nerves.map(project)
       ctx.lineWidth = Math.max(0.6, scale * 0.018)
+      const links = palette.colors.map(() => [[], [], []] as number[][])
       for (const [a, b] of data.links) {
         const strength = Math.min(data.neurons[a].strength, data.neurons[b].strength)
-        const d = shade((points[a].depth + points[b].depth) / 2)
-        ctx.strokeStyle = colors[a] + Math.round((30 + 110 * strength) * (0.4 + 0.6 * d)).toString(16).padStart(2, '0')
-        ctx.beginPath()
-        ctx.moveTo(points[a].sx, points[a].sy)
-        ctx.lineTo(points[b].sx, points[b].sy)
-        ctx.stroke()
+        const level = Math.min(2, Math.floor(strength * (0.4 + 0.6 * shade((points[a].depth + points[b].depth) / 2)) * 3))
+        links[palette.ofNeuron[a]][level].push(points[a].sx, points[a].sy, points[b].sx, points[b].sy)
       }
+      links.forEach((levels, c) => levels.forEach((list, level) => {
+        if (!list.length) return
+        ctx.strokeStyle = palette.colors[c] + ['26', '4d', '8c'][level]
+        ctx.beginPath()
+        for (let k = 0; k < list.length; k += 4) {
+          ctx.moveTo(list[k], list[k + 1])
+          ctx.lineTo(list[k + 2], list[k + 3])
+        }
+        ctx.stroke()
+      }))
+
+      // Neurons, far ones first: one glow picture each.
       const order = points.map((_, i) => i).sort((a, b) => points[a].depth - points[b].depth)
       const base = Math.max(2, scale * 0.085)
       for (const i of order) {
@@ -205,20 +234,9 @@ export function Brain({ data }: { data: BrainData }) {
         const s = points[i]
         const d = shade(s.depth)
         const pulse = still ? 1 : 1 + 0.12 * n.strength * Math.sin(t * 2.2 + i * 1.7)
-        const r = base * s.p * (0.7 + 0.6 * n.strength) * pulse * (0.75 + 0.25 * d)
-        ctx.globalAlpha = (0.25 + 0.75 * n.strength) * (0.35 + 0.65 * d)
-        const halo = r * 4.2
-        ctx.drawImage(glow(colors[i]), s.sx - halo, s.sy - halo, halo * 2, halo * 2)
-        ctx.globalAlpha = (0.4 + 0.6 * n.strength) * (0.45 + 0.55 * d)
-        ctx.fillStyle = colors[i]
-        ctx.beginPath()
-        ctx.arc(s.sx, s.sy, r, 0, PI2)
-        ctx.fill()
-        ctx.fillStyle = '#ffffff'
-        ctx.globalAlpha *= n.strength
-        ctx.beginPath()
-        ctx.arc(s.sx, s.sy, r * 0.45, 0, PI2)
-        ctx.fill()
+        const halo = 3.2 * base * s.p * (0.7 + 0.5 * n.strength) * pulse * (0.75 + 0.25 * d)
+        ctx.globalAlpha = BRIGHTNESS * (0.3 + 0.7 * n.strength) * (0.35 + 0.65 * d)
+        ctx.drawImage(glow(palette.colors[palette.ofNeuron[i]]), s.sx - halo, s.sy - halo, halo * 2, halo * 2)
       }
       ctx.globalAlpha = 1
     }
@@ -309,7 +327,7 @@ export function Brain({ data }: { data: BrainData }) {
       el.removeEventListener('pointercancel', onUp)
       el.removeEventListener('wheel', onWheel)
     }
-  }, [data, colors, lobeRgb, from, still])
+  }, [data, palette, cellTints, from, still])
 
   const toggleFree = () => {
     view.current = { ...RESET }
@@ -321,6 +339,7 @@ export function Brain({ data }: { data: BrainData }) {
   }
 
   const practised = data.neurons.length
+  const practisedSubjects = data.subjects.filter((s) => s.marks > 0)
   return (
     <div className="card brain-card">
       <div className="brain-head">
@@ -344,9 +363,10 @@ export function Brain({ data }: { data: BrainData }) {
         ? <p className="brain-empty">Do your first question to grow your first neuron.</p>
         : (
           <div className="brain-legend">
-            {data.subjects.filter((s) => s.marks > 0).map((s) => (
+            {practisedSubjects.slice(0, LEGEND_MAX).map((s) => (
               <span key={s.id}><i style={{ background: hex6(s.color) }} />{s.name}</span>
             ))}
+            {practisedSubjects.length > LEGEND_MAX && <span>+{practisedSubjects.length - LEGEND_MAX} more</span>}
             <span className="brain-hint">Brighter = stronger right now</span>
           </div>
         )}

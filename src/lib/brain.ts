@@ -6,7 +6,7 @@ import { byName } from './format'
  * The Home "nervous system": grows like an embryo's (flat neural plate → folds → neural tube →
  * brain + spinal cord) as total marks attempted build up, and never shrinks back. Each practised
  * topic is a neuron whose brightness shows how strong that topic is right now. Each subject owns a
- * lobe of the finished brain; lobes swell with how much that subject has been practised.
+ * patch of the brain's surface (any number of subjects); patches are bigger the more it's practised.
  *
  * World coordinates: [lateral (left/right), y (down the body; the head is negative), dorsal (towards
  * the back)]. The plate is seen from the back; the finished brain from the side (face to the left).
@@ -40,26 +40,64 @@ export function stageOf(marks: number): { name: string; next?: { name: string; m
   return { name: 'Brain and spinal cord' }
 }
 
-// ---- Lobes ---------------------------------------------------------------------------------
+// ---- Patches: one per subject ------------------------------------------------------------
 
 /**
  * The cerebrum's surface is described by two angles: `a` runs front (0) over the top to the back (π),
- * `b` runs round the side (0 = top of the midline, ±0.75π = underneath the side; + = left hemisphere).
+ * `b` runs round the side (0 = top of the midline, ±0.74π = underneath the side; + = left hemisphere).
+ * Each subject owns a patch (the same on both halves of the brain), centred on its `site`.
  */
-export const LOBES = [
-  { name: 'frontal', a: [0.04 * PI, 0.42 * PI], b: [0, 0.5 * PI] },
-  { name: 'parietal', a: [0.42 * PI, 0.72 * PI], b: [0, 0.5 * PI] },
-  { name: 'temporal', a: [0.18 * PI, 0.66 * PI], b: [0.5 * PI, 0.74 * PI] },
-  { name: 'occipital', a: [0.72 * PI, 0.97 * PI], b: [0, 0.55 * PI] },
-] as const
+export interface Patch {
+  a: number
+  b: number
+  /** Bigger = a bigger patch (more practised). */
+  weight: number
+  /** How much this part of the brain swells (about 0.9 = unpractised .. 1.18 = the most practised). */
+  swell: number
+}
 
-/** Which lobe a point of the cerebrum belongs to. */
-export function lobeAt(a: number, b: number) {
-  const side = Math.abs(b)
-  if (side >= 0.5 * PI && a < 0.66 * PI) return 2
-  if (a < 0.42 * PI) return 0
-  if (a < 0.72 * PI) return 1
-  return 3
+const A_RANGE = [0.06 * PI, 0.95 * PI]
+const B_MAX = 0.72 * PI
+const B_SQUASH = 0.85
+/** Typical distance between patch centres for n patches (in surface angles). */
+const spacing = (n: number) => Math.sqrt(((A_RANGE[1] - A_RANGE[0]) * B_MAX * B_SQUASH) / Math.max(1, n))
+
+/** n patch centres spread evenly over one half of the cerebrum, the first at the front. */
+function patchSites(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    a: lerp(A_RANGE[0] + 0.08, A_RANGE[1] - 0.08, (i + 0.5) / n),
+    b: lerp(0.08, B_MAX - 0.06, n === 1 ? 0.35 : (i * 0.6180339887 + 0.15) % 1),
+  }))
+}
+
+const distance = (a: number, b: number, p: Pick<Patch, 'a' | 'b'>) => Math.hypot(a - p.a, (Math.abs(b) - p.b) * B_SQUASH)
+
+/** Which patch (index) a point of the cerebrum belongs to: the nearest centre, allowing for patch size. */
+export function patchAt(a: number, b: number, patches: Patch[]) {
+  let best = -1
+  let bestScore = Infinity
+  patches.forEach((p, i) => {
+    const score = distance(a, b, p) / p.weight
+    if (score < bestScore) {
+      bestScore = score
+      best = i
+    }
+  })
+  return best
+}
+
+/** How much the surface swells at a point: each patch's swell, blended smoothly across borders. */
+function swellAt(a: number, b: number, patches: Patch[]) {
+  if (!patches.length) return 1
+  const reach = 0.6 * spacing(patches.length)
+  let total = 0
+  let weights = 0
+  for (const p of patches) {
+    const w = Math.exp(-((distance(a, b, p) / (reach * p.weight)) ** 2)) + 1e-9
+    total += w * p.swell
+    weights += w
+  }
+  return total / weights
 }
 
 const CEREBRUM_END = 0.3
@@ -90,10 +128,11 @@ export interface BrainData {
   neurons: Neuron[]
   /** Pairs of neuron indexes to join with a line. */
   links: [number, number][]
-  /** Subjects that have a lobe, most practised first, with their lobe (index into LOBES). */
-  subjects: (Pick<Subject, 'id' | 'name' | 'color'> & { lobe: number; marks: number })[]
-  /** How much each lobe swells (about 0.88 = unpractised .. 1.2 = the most practised). */
-  lobeScale: number[]
+  /** Every subject, most practised first; subject i owns patches[i]. */
+  subjects: (Pick<Subject, 'id' | 'name' | 'color'> & { marks: number })[]
+  patches: Patch[]
+  /** How big the fore-, mid- and hindbrain swellings grow while the brain forms. */
+  vesicles: [number, number, number]
 }
 
 /**
@@ -118,7 +157,10 @@ export function topicStrength(attempts: Pick<Attempt, 'at' | 'marksScored' | 'ma
   return clamp01(accuracy * (0.35 + 0.65 * freshness))
 }
 
-/** Works out every practised topic's neuron, its place in its subject's lobe, and its links. */
+const clampA = (a: number) => Math.min(0.97 * PI, Math.max(0.03 * PI, a))
+const clampB = (b: number) => Math.min(0.74 * PI, Math.max(0.03, b))
+
+/** Works out every subject's patch and every practised topic's neuron (inside its subject's patch), with links. */
 export function buildBrain(
   attempts: Attempt[],
   subjects: Subject[],
@@ -139,32 +181,46 @@ export function buildBrain(
     }
   }
 
-  // The most practised subject gets the frontal lobe, then parietal, temporal, occipital; more than four share.
+  // The most practised subject gets the patch at the front, and so on towards the back.
   const ranked = [...subjects].sort(byName).sort((x, y) => (bySubject.get(y.id) ?? 0) - (bySubject.get(x.id) ?? 0))
-  const withLobe = ranked.map((s, i) => ({ id: s.id, name: s.name, color: s.color, lobe: i % LOBES.length, marks: bySubject.get(s.id) ?? 0 }))
-  const lobeMarks = LOBES.map((_, l) => withLobe.filter((s) => s.lobe === l).reduce((sum, s) => sum + s.marks, 0))
-  const most = Math.max(1, ...lobeMarks)
-  const lobeScale = lobeMarks.map((m) => 0.88 + 0.32 * Math.sqrt(m / most))
+  const withMarks = ranked.map((s) => ({ id: s.id, name: s.name, color: s.color, marks: bySubject.get(s.id) ?? 0 }))
+  const most = Math.max(1, ...withMarks.map((s) => s.marks))
+  const patches: Patch[] = patchSites(withMarks.length).map((site, i) => {
+    const share = Math.sqrt(withMarks[i].marks / most)
+    return { ...site, weight: 0.75 + 0.6 * share, swell: 0.9 + 0.28 * share }
+  })
+  const meanSwell = (from: number, to: number) => {
+    const list = patches.filter((p) => p.a >= from * PI && p.a < to * PI)
+    return list.length ? list.reduce((t, p) => t + p.swell, 0) / list.length : 1
+  }
+  const vesicles: [number, number, number] = [meanSwell(0, 0.45), meanSwell(0.45, 0.72), meanSwell(0.72, 1)]
+  const meanWeight = patches.reduce((t, p) => t + p.weight, 0) / Math.max(1, patches.length)
 
   const neurons: Neuron[] = []
   const links: [number, number][] = []
   const spots: { a: number; b: number }[] = []
-  withLobe.forEach((subject) => {
-    const lobe = LOBES[subject.lobe]
-    // Subjects sharing a lobe split it front to back.
-    const sharing = withLobe.filter((s) => s.lobe === subject.lobe)
-    const part = sharing.indexOf(subject)
-    const a0 = lerp(lobe.a[0], lobe.a[1], part / sharing.length)
-    const a1 = lerp(lobe.a[0], lobe.a[1], (part + 1) / sharing.length)
+  withMarks.forEach((subject, s) => {
+    const patch = patches[s]
+    const radius = 0.42 * spacing(patches.length) * (patch.weight / meanWeight)
     // Every topic of the subject keeps a fixed slot (spec order), so neurons don't jump about as new ones appear.
     const topics = subcategories.filter((c) => c.subjectId === subject.id).sort(bySpecOrder)
     const first = neurons.length
     topics.forEach((topic, j) => {
       const own = byTopic.get(topic.id)
       if (!own) return // never practised: not grown yet
-      const a = lerp(a0, a1, 0.08 + 0.84 * ((j + 0.5) / topics.length))
+      // A sunflower spiral round the patch centre, alternating between the two halves of the brain;
+      // pulled in towards the centre if it would land in a neighbour's patch.
       const side = j % 2 ? -1 : 1
-      const b = side * lerp(lobe.b[0] + 0.08, lobe.b[1] - 0.05, (j * 0.6180339887) % 1)
+      const angle = j * 2.39996
+      let reach = radius * Math.sqrt((j + 0.5) / topics.length)
+      let a = patch.a
+      let b = side * patch.b
+      for (let tries = 0; tries < 6; tries++) {
+        a = clampA(patch.a + reach * Math.cos(angle))
+        b = side * clampB(patch.b + (reach * Math.sin(angle)) / B_SQUASH)
+        if (patchAt(a, b, patches) === s) break
+        reach *= 0.6
+      }
       spots.push({ a, b })
       neurons.push({
         topicId: topic.id,
@@ -192,7 +248,7 @@ export function buildBrain(
       }
     }
   })
-  return { marks, neurons, links, subjects: withLobe, lobeScale }
+  return { marks, neurons, links, subjects: withMarks, patches, vesicles }
 }
 
 // ---- Shape: the developing sheet / tube ----------------------------------------------------
@@ -207,12 +263,9 @@ function halfWidth(u: number, side: number) {
   return 1.5 * (1 + 0.7 * (1 - u) ** 3) * ends * uneven
 }
 
-/** The swellings of the forming brain (fore-, mid- and hindbrain), each sized by the lobes it becomes. */
-function vesicles(u: number, lobeScale: number[]) {
+/** The swellings of the forming brain (fore-, mid- and hindbrain), sized by the patches they become. */
+function vesicles(u: number, [fore, mid, hind]: [number, number, number]) {
   const bump = (at: number, size: number, width: number) => size * Math.exp(-(((u - at) / width) ** 2))
-  const fore = (lobeScale[0] + lobeScale[2]) / 2
-  const mid = lobeScale[1]
-  const hind = lobeScale[3]
   return bump(0.09, 2.6 * fore, 0.08) + bump(0.21, 1.5 * mid, 0.05) + bump(0.31, 1.7 * hind, 0.05)
 }
 
@@ -220,7 +273,7 @@ function vesicles(u: number, lobeScale: number[]) {
  * Point of the sheet while it's a plate, folding or a tube (before the brain takes its final shape).
  * The middle closes first, then the closing zips unevenly towards both ends, as in a real embryo.
  */
-function tubePoint(u: number, v: number, fold: number, swell: number, lobeScale: number[]): [number, number, number] {
+function tubePoint(u: number, v: number, fold: number, swell: number, sizes: [number, number, number]): [number, number, number] {
   const w = halfWidth(u, v)
   const zip = 0.35 * Math.abs(u - 0.45) / 0.55 - 0.06 * Math.sin(u * 23 + 1.1)
   const local = clamp01(fold * 1.35 - zip)
@@ -240,7 +293,7 @@ function tubePoint(u: number, v: number, fold: number, swell: number, lobeScale:
   // Not perfectly straight or round: a gentle wander along its length.
   lat += fold * 0.18 * Math.sin(u * 9 + 0.7)
   dor += fold * 0.12 * Math.sin(u * 6.5 + 2)
-  const k = 1 + swell * vesicles(u, lobeScale)
+  const k = 1 + swell * vesicles(u, sizes)
   return [lat * k, (u - 0.5) * LENGTH, dor * k]
 }
 
@@ -253,25 +306,11 @@ const CEREBELLUM = { centre: [0, -1.55, 1.75], size: [1.55, 0.72, 1.15] }
 const gyri = (a: number, b: number) =>
   0.045 * Math.sin(9 * a + 2.6 * Math.sin(4 * b)) + 0.035 * Math.sin(11 * b + 3 * Math.sin(3 * a))
 
-/** Each lobe swells by its scale; blended smoothly across lobe borders. */
-function lobeSwell(a: number, b: number, lobeScale: number[]) {
-  let total = 0
-  let weights = 0
-  LOBES.forEach((lobe, l) => {
-    const ca = (lobe.a[0] + lobe.a[1]) / 2
-    const cb = (lobe.b[0] + lobe.b[1]) / 2
-    const w = Math.exp(-(((a - ca) / 0.35) ** 2) - (((Math.abs(b) - cb) / 0.35) ** 2))
-    total += w * lobeScale[l]
-    weights += w
-  })
-  return total / weights
-}
-
 /** Final position of a point of the sheet: cerebrum, cerebellum, brainstem or spinal cord. */
-function brainPoint(u: number, v: number, lobeScale: number[]): [number, number, number] {
+function brainPoint(u: number, v: number, patches: Patch[]): [number, number, number] {
   if (u < CEREBRUM_END) {
     const { a, b } = toCerebrum(u, v)
-    let r = (1 + gyri(a, b)) * lobeSwell(a, b, lobeScale)
+    let r = (1 + gyri(a, b)) * swellAt(a, b, patches)
     r *= 1 - 0.12 * Math.exp(-((b / 0.09) ** 2)) // the deep groove between the two halves
     if (a > 0.18 * PI && a < 0.68 * PI) r *= 1 - 0.07 * Math.exp(-(((Math.abs(b) - 0.5 * PI) / 0.07) ** 2)) // the side fissure
     const lat = Math.sin(a) * Math.sin(b) * CEREBRUM.size[0] * r + Math.sign(b) * 0.1
@@ -285,7 +324,7 @@ function brainPoint(u: number, v: number, lobeScale: number[]): [number, number,
     // The back half of a squashed ball, with fine parallel folds.
     const a = ((u - CEREBRUM_END) / (CEREBELLUM_END - CEREBRUM_END)) * PI
     const b = v * 0.5 * PI
-    const r = (1 + 0.05 * Math.sin(a * 22)) * lobeScale[3] ** 0.5
+    const r = 1 + 0.05 * Math.sin(a * 22)
     return [
       CEREBELLUM.centre[0] + Math.sin(a) * Math.sin(b) * CEREBELLUM.size[0] * r * 1.6,
       CEREBELLUM.centre[1] - Math.cos(a) * CEREBELLUM.size[1] * r,
@@ -306,23 +345,24 @@ function brainPoint(u: number, v: number, lobeScale: number[]): [number, number,
 export interface Shape {
   fold: number
   brain: number
-  lobeScale: number[]
+  patches: Patch[]
+  vesicles: [number, number, number]
 }
 
 /** 3D position of a point of the sheet (u along, v across) at a given growth. */
 export function shapePoint(u: number, v: number, shape: Shape): [number, number, number] {
-  const { fold, brain, lobeScale } = shape
-  const tube = tubePoint(u, v, fold, Math.min(1, brain * 2.5), lobeScale)
+  const { fold, brain, patches } = shape
+  const tube = tubePoint(u, v, fold, Math.min(1, brain * 2.5), shape.vesicles)
   if (brain <= 0) return tube
-  const final = brainPoint(u, v, lobeScale)
+  const final = brainPoint(u, v, patches)
   // Ease in, so it swells as a tube first, then the brain takes its shape.
   const t = brain * brain * (3 - 2 * brain)
   return [lerp(tube[0], final[0], t), lerp(tube[1], final[1], t), lerp(tube[2], final[2], t)]
 }
 
-/** Which lobe (index into LOBES), if any, a point of the sheet ends up in. */
-export function sheetLobe(u: number, v: number) {
+/** Which subject's patch (index), if any, a point of the sheet ends up in. */
+export function sheetPatch(u: number, v: number, patches: Patch[]) {
   if (u >= CEREBRUM_END) return -1
   const { a, b } = toCerebrum(u, v)
-  return lobeAt(a, b)
+  return patchAt(a, b, patches)
 }
