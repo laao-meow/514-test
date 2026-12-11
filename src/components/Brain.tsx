@@ -12,8 +12,6 @@ const CELL_RGB = [150, 175, 230]
 const PI2 = Math.PI * 2
 /** Subjects named under the brain (the rest are counted). */
 const LEGEND_MAX = 10
-/** How bright the neurons glow overall (1 = full). */
-const BRIGHTNESS = 0.6
 
 /** Cells of the sheet: a jittered grid, denser at the head end (which becomes the brain). The same every time. */
 const CELLS = (() => {
@@ -30,28 +28,7 @@ const CELLS = (() => {
   return cells
 })()
 
-/** A soft round glow in a colour, drawn once and reused for every neuron of that colour. */
-const glows = new Map<string, HTMLCanvasElement>()
-function glow(color: string) {
-  let sprite = glows.get(color)
-  if (sprite) return sprite
-  sprite = document.createElement('canvas')
-  sprite.width = sprite.height = 64
-  const g = sprite.getContext('2d')!
-  const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-  // A white-hot core, the subject's colour around it, fading out: the whole neuron in one picture.
-  gradient.addColorStop(0, '#ffffffcc')
-  gradient.addColorStop(0.07, color)
-  gradient.addColorStop(0.2, color + 'cc')
-  gradient.addColorStop(0.4, color + '40')
-  gradient.addColorStop(1, color + '00')
-  g.fillStyle = gradient
-  g.fillRect(0, 0, 64, 64)
-  glows.set(color, sprite)
-  return sprite
-}
-
-/** `#rgb`/`#rrggbb` → `#rrggbb` (glow colours add a 2-digit alpha). */
+/** `#rgb`/`#rrggbb` → `#rrggbb` (link colours add a 2-digit alpha). */
 function hex6(color: string) {
   const c = color.trim()
   if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + [...c.slice(1)].map((x) => x + x).join('')
@@ -226,17 +203,20 @@ export function Brain({ data }: { data: BrainData }) {
         ctx.stroke()
       }))
 
-      // Neurons, far ones first: one glow picture each.
+      // Neurons, far ones first: plain dots, solid when strong, faded when weak, with a slight pulse.
       const order = points.map((_, i) => i).sort((a, b) => points[a].depth - points[b].depth)
       const base = Math.max(2, scale * 0.085)
       for (const i of order) {
         const n = data.neurons[i]
         const s = points[i]
         const d = shade(s.depth)
-        const pulse = still ? 1 : 1 + 0.12 * n.strength * Math.sin(t * 2.2 + i * 1.7)
-        const halo = 3.2 * base * s.p * (0.7 + 0.5 * n.strength) * pulse * (0.75 + 0.25 * d)
-        ctx.globalAlpha = BRIGHTNESS * (0.3 + 0.7 * n.strength) * (0.35 + 0.65 * d)
-        ctx.drawImage(glow(palette.colors[palette.ofNeuron[i]]), s.sx - halo, s.sy - halo, halo * 2, halo * 2)
+        const pulse = still ? 1 : 1 + 0.05 * Math.sin(t * 1.6 + i * 1.7)
+        const r = 0.75 * base * s.p * (0.75 + 0.35 * n.strength) * pulse * (0.8 + 0.2 * d)
+        ctx.globalAlpha = (0.3 + 0.7 * n.strength) * (0.45 + 0.55 * d)
+        ctx.fillStyle = palette.colors[palette.ofNeuron[i]]
+        ctx.beginPath()
+        ctx.arc(s.sx, s.sy, r, 0, PI2)
+        ctx.fill()
       }
       ctx.globalAlpha = 1
     }
@@ -367,7 +347,7 @@ export function Brain({ data }: { data: BrainData }) {
               <span key={s.id}><i style={{ background: hex6(s.color) }} />{s.name}</span>
             ))}
             {practisedSubjects.length > LEGEND_MAX && <span>+{practisedSubjects.length - LEGEND_MAX} more</span>}
-            <span className="brain-hint">Brighter = stronger right now</span>
+            <span className="brain-hint">Solid = stronger right now</span>
           </div>
         )}
     </div>

@@ -537,7 +537,7 @@ h2.inline { display: inline; font-size: 1.1rem; }
 .brain-canvas { width: 100%; height: min(62vh, 560px); min-height: 340px; display: block; }
 .brain-empty { margin: 0; text-align: center; color: #9aa3c0; font-size: 0.9rem; }
 .brain-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.85rem; color: #c8cee3; align-items: center; }
-.brain-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; box-shadow: 0 0 6px currentColor; }
+.brain-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .brain-hint { margin-left: auto; color: #7f88a6; font-size: 0.8rem; }
 .brain-head .spacer { flex: 1; }
 .brain-btn { background: #1c2443; color: #dfe5f7; border: 1px solid #2f3a63; padding: 4px 12px; border-radius: 8px; font-size: 0.85rem; }
