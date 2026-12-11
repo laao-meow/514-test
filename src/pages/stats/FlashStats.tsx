@@ -58,7 +58,7 @@ export function FlashStats({ period }: { period: Period }) {
     <section className="stack flash-stats">
       <h2>Flashcards</h2>
       {!cards.length ? (
-        <div className="card empty"><p>No flashcards yet. Add some from Other → Flashcards.</p></div>
+        <div className="card empty"><p>No flashcards yet. Add some on the Flashcards tab.</p></div>
       ) : (
         <>
           <div className="tiles">

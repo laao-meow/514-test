@@ -21,7 +21,7 @@ type Tab = { route: Route; label: string; icon: string; children?: { route: Rout
 /** The tabs in the ☰ menu. A tab with children shows them as a row of smaller tabs at the top of its pages. */
 const TABS: Tab[] = [
   { route: 'home', label: 'Home', icon: '⌂' },
-  { route: 'calendar', label: 'Calendar', icon: '▦' },
+  { route: 'calendar', label: 'Calendar', icon: '▦', children: [{ route: 'calendar', label: 'Calendar' }, { route: 'review', label: 'Spaced repetition' }] },
   {
     route: 'practice', label: 'Exam questions', icon: '▶',
     children: [
@@ -31,7 +31,8 @@ const TABS: Tab[] = [
       { route: 'categories', label: 'Subjects' },
     ],
   },
-  { route: 'review', label: 'Other', icon: '✦', children: [{ route: 'review', label: 'Spaced repetition' }, { route: 'flashcards', label: 'Flashcards' }] },
+  { route: 'flashcards', label: 'Flashcards', icon: '❏' },
+  { route: 'other', label: 'Other', icon: '✦' },
   { route: 'stats', label: 'Stats', icon: '%' },
   { route: 'settings', label: 'Settings', icon: '⚙' },
 ]
@@ -95,6 +96,7 @@ export default function App() {
         {route === 'calendar' && <Calendar />}
         {route === 'review' && <Reviews />}
         {route === 'flashcards' && <Flashcards />}
+        {route === 'other' && <div className="stack"><h1>Other</h1><div className="card empty"><p className="muted">Nothing here yet.</p></div></div>}
       </main>
     </div>
   )

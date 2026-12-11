@@ -593,3 +593,5 @@ label.flash-pic-btn { flex-direction: row; align-self: flex-start; color: var(--
 details.card > summary { cursor: pointer; font-weight: 600; }
 details.card[open] > summary { margin-bottom: 8px; }
 @media (max-width: 600px) { .flash-grade-col { display: none; } }
+.topic-search { display: flex; align-items: center; gap: 4px; }
+.topic-search input { flex: 1; }

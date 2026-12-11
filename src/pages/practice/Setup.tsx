@@ -52,6 +52,7 @@ export function Setup({ onStart }: { onStart: (active: Active) => void }) {
           subjectId={subjectId}
           subcategoryIds={picked}
           allowCreate={false}
+          searchable
           emptyHint="None picked: questions come from every subcategory of this subject."
           onChange={(subject, subcats) => {
             setSubjectId(subject)
