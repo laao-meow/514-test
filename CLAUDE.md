@@ -32,7 +32,7 @@ The real site is live at **https://laao-meow.github.io/Exam-question-bank/** (Gi
 - **Appearance:** Settings → Light / Dark / Match system (`lib/theme.ts`, device-only `qb.theme`, default Light); dark palette = CSS variables under `:root[data-theme='dark']`; question images and the writing paper stay white.
 - **Add page** shows a note offering bulk adding by email (514support@gmail.com).
 - **Legal pages:** `public/privacy.html` + `public/terms.html` (owner Conor McEnery, 514support@gmail.com, England & Wales law; written for Google OAuth Branding, Apple, UK/EU GDPR; linked at the bottom of Settings). Update them if the app starts collecting new data.
-- **Nav:** header shows logo + "514" on wider screens; phone bottom bar = Home, Practice, Calendar, Review, Library (Stats, Add, Subjects, Settings via Home/desktop).
+- **Nav (test copy, Dec 2026):** slim top bar on every device (☰, logo + "514", sync); ☰ slides a column in from the left: Home, Calendar, Exam questions (sub-tabs Practice · Library · Add · Subjects), Other (Spaced repetition), Stats, Settings. Closes on pick, tap outside, Esc. No phone bottom bar. Sticky offsets use `--bar-h`.
 - **Spec presets** (`src/lib/specPresets.ts`): OCR A Chemistry A H432 (45 topics), OCR A Biology A H420 (31), Pearson Edexcel Maths 9MA0 (19: P1–P10, S1–S5, M6–M9) and its detailed version (109: Pure/Statistics/Mechanics, then each big topic followed by its small ones). Subjects page → "Add from exam spec / list" (also paste-a-list). Subcategories sort in spec order (`bySpecOrder`), custom ones after by name.
 
 ## Tech

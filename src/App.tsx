@@ -1,7 +1,7 @@
 import { SyncBadge } from './components/SyncBadge'
 import { TEST_SITE } from './lib/testSite'
 import { AddQuestions } from './pages/AddQuestions'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Calendar } from './pages/Calendar'
 import { Categories } from './pages/Categories'
 import { Reviews } from './pages/Reviews'
@@ -15,25 +15,39 @@ import { Settings } from './pages/Settings'
 import { Stats } from './pages/Stats'
 import { useRoute, type Route } from './lib/router'
 
-/** `wide: true` items are hidden from the phone's bottom bar (reachable from Home instead). */
-const NAV: { route: Route; label: string; icon: string; wide?: boolean }[] = [
+type Tab = { route: Route; label: string; icon: string; children?: { route: Route; label: string }[] }
+
+/** The tabs in the ☰ menu. A tab with children shows them as a row of smaller tabs at the top of its pages. */
+const TABS: Tab[] = [
   { route: 'home', label: 'Home', icon: '⌂' },
-  { route: 'practice', label: 'Practice', icon: '▶' },
   { route: 'calendar', label: 'Calendar', icon: '▦' },
-  { route: 'review', label: 'Review', icon: '↻' },
-  { route: 'library', label: 'Library', icon: '▤' },
-  { route: 'stats', label: 'Stats', icon: '%', wide: true },
-  { route: 'add', label: 'Add', icon: '＋', wide: true },
-  { route: 'categories', label: 'Subjects', icon: '◫', wide: true },
-  { route: 'settings', label: 'Settings', icon: '⚙', wide: true },
+  {
+    route: 'practice', label: 'Exam questions', icon: '▶',
+    children: [
+      { route: 'practice', label: 'Practice' },
+      { route: 'library', label: 'Library' },
+      { route: 'add', label: 'Add' },
+      { route: 'categories', label: 'Subjects' },
+    ],
+  },
+  { route: 'review', label: 'Other', icon: '✦', children: [{ route: 'review', label: 'Spaced repetition' }] },
+  { route: 'stats', label: 'Stats', icon: '%' },
+  { route: 'settings', label: 'Settings', icon: '⚙' },
 ]
+
+const tabOf = (route: Route) => TABS.find((t) => t.route === route || t.children?.some((c) => c.route === route)) ?? TABS[0]
 
 export default function App() {
   const route = useRoute()
-  // Keep the open tab in view when the tab row is scrolled sideways.
+  const [open, setOpen] = useState(false)
+  const tab = tabOf(route)
+  // Close the menu on Esc (picking a tab or tapping outside closes it too).
   useEffect(() => {
-    document.querySelector('.nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [route])
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
   // Move spaced repetition notes onto the right calendar events (e.g. when a new day starts), then tell Google.
   useEffect(() => {
     const run = () => {
@@ -47,18 +61,29 @@ export default function App() {
   }, [])
   return (
     <div className={`app route-${route}`}>
-      <nav className="nav">
-        <span className="brand"><img src="./favicon-48.png" alt="" width="24" height="24" />514{TEST_SITE && <em className="test-badge">test</em>}</span>
-        {NAV.map((n) => (
-          <a key={n.route} href={`#/${n.route}`} className={`${route === n.route ? 'active' : ''} ${n.wide ? 'wide-only' : ''}`}>
-            <span className="nav-icon" aria-hidden>{n.icon}</span>
-            <span>{n.label}</span>
+      <header className="topbar">
+        <button className="menu-btn" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>☰</button>
+        <a href="#/home" className="brand"><img src="./favicon-48.png" alt="" width="24" height="24" />514{TEST_SITE && <em className="test-badge">test</em>}</a>
+        <a href="#/settings" className="nav-sync"><SyncBadge /></a>
+      </header>
+      <div className={`drawer-backdrop ${open ? 'open' : ''}`} onClick={() => setOpen(false)} aria-hidden />
+      <nav className={`drawer ${open ? 'open' : ''}`} aria-hidden={!open} inert={!open}>
+        {TABS.map((t) => (
+          <a key={t.label} href={`#/${t.route}`} className={tab === t ? 'active' : ''} onClick={() => setOpen(false)}>
+            <span className="nav-icon" aria-hidden>{t.icon}</span>
+            <span>{t.label}</span>
           </a>
         ))}
-        <a href="#/settings" className="nav-sync"><SyncBadge /></a>
       </nav>
       <main className="main">
         {TEST_SITE && <p className="test-strip">🧪 Test site: syncing and Google are off here</p>}
+        {tab.children && (
+          <div className="subtabs" role="tablist">
+            {tab.children.map((c) => (
+              <a key={c.route} href={`#/${c.route}`} role="tab" aria-selected={route === c.route} className={route === c.route ? 'active' : ''}>{c.label}</a>
+            ))}
+          </div>
+        )}
         {route === 'home' && <Home />}
         {route === 'practice' && <Practice />}
         {route === 'library' && <Library />}
