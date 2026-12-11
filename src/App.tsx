@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Calendar } from './pages/Calendar'
 import { Categories } from './pages/Categories'
 import { Reviews } from './pages/Reviews'
+import { Flashcards } from './pages/Flashcards'
 import { reconcileReviewNotes } from './lib/reviews'
 import { checkGoogleHelper, scheduleGoogleSync } from './lib/google'
 import { uploadMistakes } from './lib/drive'
@@ -30,7 +31,7 @@ const TABS: Tab[] = [
       { route: 'categories', label: 'Subjects' },
     ],
   },
-  { route: 'review', label: 'Other', icon: '✦', children: [{ route: 'review', label: 'Spaced repetition' }] },
+  { route: 'review', label: 'Other', icon: '✦', children: [{ route: 'review', label: 'Spaced repetition' }, { route: 'flashcards', label: 'Flashcards' }] },
   { route: 'stats', label: 'Stats', icon: '%' },
   { route: 'settings', label: 'Settings', icon: '⚙' },
 ]
@@ -93,6 +94,7 @@ export default function App() {
         {route === 'categories' && <Categories />}
         {route === 'calendar' && <Calendar />}
         {route === 'review' && <Reviews />}
+        {route === 'flashcards' && <Flashcards />}
       </main>
     </div>
   )

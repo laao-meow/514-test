@@ -557,3 +557,39 @@ h2.inline { display: inline; font-size: 1.1rem; }
 .growth-grid p { grid-column: 1 / -1; margin: 0; }
 .field-label { font-size: 0.85rem; font-weight: 600; margin-bottom: -6px; }
 .brain-card .modal { color: var(--text); }
+
+/* ---------- Flashcards ---------- */
+.flash-study { max-width: 760px; margin: 0 auto; }
+.flash-face { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+.flash-face.answer { border-color: var(--accent); }
+.flash-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.flash-text { font-size: 1.15rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flash-img { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 6px; background: #fff; align-self: flex-start; }
+.flash-img.img-placeholder { width: 100%; }
+.flash-new { align-self: flex-start; font-size: 0.75rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; }
+.flash-extra { margin: 0; }
+.flash-grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.flash-grades button { flex-direction: column; gap: 2px; padding: 10px 6px; font-weight: 600; }
+.flash-grades small { font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.flash-grades .grade-easy { border-color: #16a34a; color: #15803d; }
+.flash-grades .grade-ok { border-color: var(--accent); color: var(--accent); }
+.flash-grades .grade-hard { border-color: #ea580c; color: #c2410c; }
+.flash-grades .grade-again { border-color: var(--danger); color: var(--danger); }
+:root[data-theme='dark'] .flash-grades .grade-easy { color: #4ade80; }
+:root[data-theme='dark'] .flash-grades .grade-hard { color: #fb923c; }
+.flash-side-edit { display: flex; flex-direction: column; gap: 8px; }
+.flash-img-wrap { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.flash-img-wrap .flash-img { max-height: 220px; }
+label.flash-pic-btn { flex-direction: row; align-self: flex-start; color: var(--text); font-weight: 500; }
+.ok-text { color: var(--s, #16a34a); margin: 0; }
+.chip-count { opacity: 0.65; font-size: 0.8em; margin-left: 2px; }
+.flash-list-toggle { align-self: flex-start; padding-left: 0; color: var(--text); font-weight: 600; }
+.flash-list { list-style: none; margin: 0; padding: 0; }
+.flash-list li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.flash-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.flash-list-front { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flash-stats h2 { margin-top: 12px; }
+@media (max-width: 500px) { .flash-grades { grid-template-columns: repeat(2, 1fr); } }
+details.card > summary { cursor: pointer; font-weight: 600; }
+details.card[open] > summary { margin-bottom: 8px; }
+@media (max-width: 600px) { .flash-grade-col { display: none; } }

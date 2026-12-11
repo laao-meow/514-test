@@ -4,6 +4,7 @@ import { Brain } from '../components/Brain'
 import { db, getSettings, live } from '../db'
 import { useCountedAttempts } from '../lib/attempts'
 import { buildBrain, readGrowthSettings } from '../lib/brain'
+import { useFlashAttempts } from '../lib/flashcards'
 import { go } from '../lib/router'
 import { formatDuration, percent } from '../lib/format'
 import { aggregate, dailyTotals, periodStart, streaks } from '../lib/stats'
@@ -13,6 +14,9 @@ let lastBank: { questions: number; subjects: number } | undefined
 
 export function Home() {
   const attempts = useCountedAttempts()
+  // Flashcard reviews (each out of 1 mark) also grow the brain and keep the streak going.
+  const flash = useFlashAttempts()
+  const growth = useMemo(() => attempts && flash ? [...attempts, ...flash] : undefined, [attempts, flash])
   // Subjects, topics and the fading half-life are small: read together for the nervous system.
   const setup = useLiveQuery(async () => ({
     subjects: live(await db.subjects.toArray()),
@@ -30,10 +34,10 @@ export function Home() {
   }, [], lastBank)
 
   const brain = useMemo(
-    () => attempts && setup ? buildBrain(attempts, setup.subjects, setup.subcategories, setup.halfLifeDays, readGrowthSettings()) : undefined,
-    [attempts, setup],
+    () => growth && setup ? buildBrain(growth, setup.subjects, setup.subcategories, setup.halfLifeDays, readGrowthSettings()) : undefined,
+    [growth, setup],
   )
-  const streak = useMemo(() => attempts ? streaks(dailyTotals(attempts)) : undefined, [attempts])
+  const streak = useMemo(() => growth ? streaks(dailyTotals(growth)) : undefined, [growth])
 
   const weekAttempts = attempts?.filter((a) => a.at >= periodStart('7d')) ?? []
   const week = attempts ? aggregate(weekAttempts).total : undefined
